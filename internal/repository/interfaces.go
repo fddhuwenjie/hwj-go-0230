@@ -52,7 +52,7 @@ type PoolRepository interface {
 	GetByID(ctx context.Context, id int64) (*domain.Pool, error)
 	Update(ctx context.Context, pool *domain.Pool, expectedVersion int) error
 	List(ctx context.Context, filter map[string]interface{}, limit, offset int) ([]*domain.Pool, error)
-	AddLibrary(ctx context.Context, poolID, libraryID int64, volume float64) error
+	AddLibraryMembership(ctx context.Context, poolID int64, library *domain.Library, volume float64, expectedVersion int) error
 	RemoveLibrary(ctx context.Context, poolID, libraryID int64) error
 	RecordSequencingHandoff(ctx context.Context, handoff *domain.SequencingHandoff) error
 }

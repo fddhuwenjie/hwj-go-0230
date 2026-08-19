@@ -36,8 +36,7 @@ func (s *Service) CreatePool(ctx context.Context, pool *domain.Pool, idempotency
 }
 
 func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64, volume float64, operator string) error {
-	var libraryToUpdate *domain.Library
-	err := s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
+	return s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
 		pool, err := txRepos.Pools.GetByID(ctx, poolID)
 		if err != nil {
 			return err
@@ -73,26 +72,15 @@ func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64,
 		if err := domain.ValidateAdapterUniquenessInPool(poolID, poolLibs); err != nil {
 			return err
 		}
-		// 添加文库到池
-		if err := txRepos.Pools.AddLibrary(ctx, poolID, libraryID, volume); err != nil {
-			return err
-		}
-		libraryToUpdate = lib
-		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
-	})
-	if err != nil {
-		return err
-	}
-
-	// 更新文库 pool_id 和状态
-	if libraryToUpdate != nil {
-		lib := libraryToUpdate
+		// 配方和文库成员状态必须在同一事务内持久化。
 		lib.Status = domain.LibraryInPool
 		lib.Version++
 		lib.UpdatedAt = timeNow()
-		return s.repos.Libraries.Update(ctx, lib, lib.Version-1)
-	}
-	return nil
+		if err := txRepos.Pools.AddLibraryMembership(ctx, poolID, lib, volume, lib.Version-1); err != nil {
+			return err
+		}
+		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
+	})
 }
 
 func (s *Service) PreparePool(ctx context.Context, poolID int64, operator string) error {

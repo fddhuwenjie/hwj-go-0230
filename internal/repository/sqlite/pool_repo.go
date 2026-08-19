@@ -62,9 +62,23 @@ func (r *PoolRepo) List(ctx context.Context, filter map[string]interface{}, limi
 	return pools, rows.Err()
 }
 
-func (r *PoolRepo) AddLibrary(ctx context.Context, poolID, libraryID int64, volume float64) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO pool_recipes (pool_id, library_id, volume) VALUES (?,?,?)`, poolID, libraryID, volume)
-	return err
+func (r *PoolRepo) AddLibraryMembership(ctx context.Context, poolID int64, library *domain.Library, volume float64, expectedVersion int) error {
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO pool_recipes (pool_id, library_id, volume) VALUES (?,?,?)`, poolID, library.ID, volume); err != nil {
+		return err
+	}
+	result, err := r.db.ExecContext(ctx, `UPDATE libraries SET status=?, version=?, pool_id=?, updated_at=? WHERE id=? AND version=?`,
+		library.Status, library.Version, library.PoolID, library.UpdatedAt, library.ID, expectedVersion)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return domain.ErrVersionConflict
+	}
+	return nil
 }
 
 func (r *PoolRepo) RemoveLibrary(ctx context.Context, poolID, libraryID int64) error {
