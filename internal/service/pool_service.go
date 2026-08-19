@@ -36,8 +36,7 @@ func (s *Service) CreatePool(ctx context.Context, pool *domain.Pool, idempotency
 }
 
 func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64, volume float64, operator string) error {
-	var libraryToUpdate *domain.Library
-	err := s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
+	return s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
 		pool, err := txRepos.Pools.GetByID(ctx, poolID)
 		if err != nil {
 			return err
@@ -77,22 +76,17 @@ func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64,
 		if err := txRepos.Pools.AddLibrary(ctx, poolID, libraryID, volume); err != nil {
 			return err
 		}
-		libraryToUpdate = lib
-		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
-	})
-	if err != nil {
-		return err
-	}
-
-	// 更新文库 pool_id 和状态
-	if libraryToUpdate != nil {
-		lib := libraryToUpdate
+		// 更新文库状态与归属池。必须与加池写入同一事务：一旦文库状态写入遇到
+		// 临时数据库错误，整笔事务回滚，连同上面的 pool_recipes 插入一并撤销，
+		// 不留任何部分持久化结果，从而保证重启后用相同请求重试可以成功。
 		lib.Status = domain.LibraryInPool
 		lib.Version++
 		lib.UpdatedAt = timeNow()
-		return s.repos.Libraries.Update(ctx, lib, lib.Version-1)
-	}
-	return nil
+		if err := txRepos.Libraries.Update(ctx, lib, lib.Version-1); err != nil {
+			return err
+		}
+		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
+	})
 }
 
 func (s *Service) PreparePool(ctx context.Context, poolID int64, operator string) error {

@@ -15,13 +15,18 @@ type Service struct {
 	repos  *repository.Repositories
 	db     *sql.DB
 	logger interface{}
+	// newTxRepos builds the transaction-scoped repositories used inside
+	// withTransaction. It defaults to sqlite.NewRepositoriesFromTx so production
+	// behavior is unchanged; tests may override it to inject faulting repos.
+	newTxRepos func(*sql.Tx) *repository.Repositories
 }
 
 func NewService(repos *repository.Repositories, db *sql.DB, logger interface{}) *Service {
 	return &Service{
-		repos:  repos,
-		db:     db,
-		logger: logger,
+		repos:      repos,
+		db:         db,
+		logger:     logger,
+		newTxRepos: sqlite.NewRepositoriesFromTx,
 	}
 }
 
@@ -31,7 +36,7 @@ func (s *Service) withTransaction(ctx context.Context, fn func(tx *sql.Tx, repos
 		return err
 	}
 	// 创建基于事务的仓库
-	txRepos := sqlite.NewRepositoriesFromTx(tx)
+	txRepos := s.newTxRepos(tx)
 	err = fn(tx, txRepos)
 	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
