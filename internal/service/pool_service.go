@@ -36,7 +36,8 @@ func (s *Service) CreatePool(ctx context.Context, pool *domain.Pool, idempotency
 }
 
 func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64, volume float64, operator string) error {
-	return s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
+	var libraryToUpdate *domain.Library
+	err := s.withTransaction(ctx, func(tx *sql.Tx, txRepos *repository.Repositories) error {
 		pool, err := txRepos.Pools.GetByID(ctx, poolID)
 		if err != nil {
 			return err
@@ -76,15 +77,22 @@ func (s *Service) AddLibraryToPool(ctx context.Context, poolID, libraryID int64,
 		if err := txRepos.Pools.AddLibrary(ctx, poolID, libraryID, volume); err != nil {
 			return err
 		}
-		// 更新文库 pool_id 和状态
+		libraryToUpdate = lib
+		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
+	})
+	if err != nil {
+		return err
+	}
+
+	// 更新文库 pool_id 和状态
+	if libraryToUpdate != nil {
+		lib := libraryToUpdate
 		lib.Status = domain.LibraryInPool
 		lib.Version++
 		lib.UpdatedAt = timeNow()
-		if err := txRepos.Libraries.Update(ctx, lib, lib.Version-1); err != nil {
-			return err
-		}
-		return s.appendAudit(ctx, txRepos, "pool", poolID, "ADD_LIBRARY", operator, fmt.Sprintf("library_id=%d", libraryID))
-	})
+		return s.repos.Libraries.Update(ctx, lib, lib.Version-1)
+	}
+	return nil
 }
 
 func (s *Service) PreparePool(ctx context.Context, poolID int64, operator string) error {
