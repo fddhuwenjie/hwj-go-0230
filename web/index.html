@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>测序文库构建与质控流转</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>测序文库构建与质控流转</h1>
+  </header>
+  <main>
+    <section id="create-sample">
+      <h2>创建核酸样本</h2>
+      <form id="sample-form">
+        <label>样本代码 <input name="sample_code" required></label>
+        <label>名称 <input name="name" required></label>
+        <label>降解程度 <input name="degradation" required></label>
+        <button type="submit">创建</button>
+      </form>
+    </section>
+    <section id="query">
+      <h2>质检浓度不足但已混合池的文库</h2>
+      <button id="query-btn">查询</button>
+      <div id="query-results"></div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
